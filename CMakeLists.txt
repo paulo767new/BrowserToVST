@@ -116,6 +116,7 @@ target_link_libraries(BrowserToVST
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_extra
+        juce::juce_cryptography
         libcef_dll_wrapper
         libcef_lib
         ${CEF_STANDARD_LIBS}

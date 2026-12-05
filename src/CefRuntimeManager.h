@@ -36,6 +36,11 @@ public:
     /** Per-user folder holding the Chromium cache, cookies and cef_debug.log. */
     juce::File getCacheDirectory() const;
 
+    /** Address of a page inside the bundled uBlock Lite extension, for example
+        "dashboard.html", or an empty string when the extension is not bundled.
+    */
+    juce::String getUblockLitePageUrl (const juce::String& page) const;
+
     static constexpr const char* defaultUrl = "https://google.com";
 
 private:

@@ -93,6 +93,7 @@ private:
     juce::TextButton homeButton { "Home" };
     StarButton starButton;
     juce::TextButton favoritesButton { "Favorites" };
+    juce::TextButton uboButton { "uBO" };
     juce::TextEditor urlBar;
 
     FavoritesPanel favoritesPanel;

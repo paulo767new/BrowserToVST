@@ -10,7 +10,7 @@ track &mdash; mixed and monitored by your host, never touching the soundcard on 
 
 <p>
 <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white" alt="Windows 10 / 11">
-<img src="https://img.shields.io/badge/from%20source-only-2ea44f" alt="Source only">
+<img src="https://img.shields.io/badge/prebuilt%20%2B%20source-2ea44f" alt="Prebuilt and source">
 <img src="https://img.shields.io/badge/C%2B%2B-20-0059a8?logo=cplusplus&logoColor=white" alt="C++20">
 <img src="https://img.shields.io/badge/JUCE-8.0.15-a01e30" alt="JUCE 8.0.15">
 <img src="https://img.shields.io/badge/CEF-150-4285F4?logo=googlechrome&logoColor=white" alt="CEF 150">
@@ -22,16 +22,17 @@ track &mdash; mixed and monitored by your host, never touching the soundcard on 
 
 ---
 
-> **There are no binaries here.** BrowserToVST is distributed as source only: no
-> installers, no pre-compiled `.vst3` downloads. You build it yourself &mdash; see
-> [**Build it yourself**](#build-it-yourself). It takes one dependency download and
+> **Get the compiled build** from the [**Releases**](../../releases) page &mdash; a
+> self-contained Windows x64 VST3, no toolchain needed. Prefer to build it yourself?
+> [**Build it from source**](#build-it-from-source) takes one dependency download and
 > two commands.
 
 ## Contents
 
 - [Why this exists](#why-this-exists)
 - [What you get](#what-you-get)
-- [Build it yourself](#build-it-yourself)
+- [Download and install](#download-and-install)
+- [Build it from source](#build-it-from-source)
 - [Using it in your DAW](#using-it-in-your-daw)
 - [How it works](#how-it-works)
 - [Project layout](#project-layout)
@@ -71,13 +72,37 @@ No virtual cable, no loopback driver, no second audio interface. One page, one t
 | 🔒 **Works with Exclusive Mode** | The plugin never calls into the OS audio device, so it behaves under WASAPI Exclusive, ASIO or anything else the host uses. |
 | ⏯ **Survives losing focus** | Occlusion tracking, background media suspension and intensive timer throttling are disabled, so playback keeps running when you click back into the host. |
 | ⭐ **Favorites** | A star saves the current page; the **Favorites** button opens a searchable list. Google, Songsterr and YouTube ship by default. |
-| 🛡 **uBlock Lite on every page** | The MV3 extension is bundled and handed to Chromium with `--load-extension`, so its declarative rulesets apply to every page. |
+| 🛡 **uBlock Lite on every page** | The MV3 extension is bundled and handed to Chromium with `--load-extension`, so its declarative rulesets apply to every page. The **uBO** button opens its dashboard, where the filtering mode can be raised to *Complete*. |
 | 🏠 **Google home** | New editors start at `google.com`; Home returns there. |
 | 💾 **State travels with the project** | Current URL and favorites are written into the plugin state, so reopening a project restores where you left off. |
 
 ---
 
-## Build it yourself
+## Download and install
+
+1. Open [**Releases**](../../releases) and grab the latest
+   `BrowserToVST-*-win64.vst3.zip`.
+2. Unzip it and copy the **whole `BrowserToVST.vst3` folder** &mdash; not just the module
+   inside it &mdash; into a VST3 folder. System-wide, from an elevated prompt:
+
+   ```bat
+   xcopy /E /I /Y BrowserToVST.vst3 "%CommonProgramFiles%\VST3\BrowserToVST.vst3"
+   ```
+
+   Per-user, no admin rights needed:
+
+   ```bat
+   xcopy /E /I /Y BrowserToVST.vst3 "%LOCALAPPDATA%\Programs\Common\VST3\BrowserToVST.vst3"
+   ```
+3. Rescan plugins in your DAW. The folder is self-contained: CEF, its locales, the
+   Chromium subprocess helper and uBlock Lite all live inside it (~430 MB).
+
+What the machine needs: **Windows 10 or 11, x64**, and the
+[Microsoft Visual C++ 2015&ndash;2022 Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+&mdash; Windows ships the UCRT, but not those DLLs. The build is unsigned, so SmartScreen
+may warn the first time. No GPU is required: Chromium falls back to software rendering.
+
+## Build it from source
 
 ### Prerequisites
 
@@ -185,12 +210,15 @@ xcopy /E /I /Y "build\BrowserToVST_artefacts\Release\VST3\BrowserToVST.vst3" "%C
 1. Add **BrowserToVST** as a new instrument (REAPER: `FX → add → VST3 → BrowserToVST`,
    on a new track).
 2. Open the plugin UI. You get a 30 px toolbar &mdash; Back, Forward, Reload, Home,
-   ⭐, URL bar, **Favorites** &mdash; and google.com loaded underneath.
+   ⭐, **uBO**, URL bar, **Favorites** &mdash; and google.com loaded underneath.
 3. Browse to a song, press play (or Space), and the audio arrives through the track:
    process it, mix it, monitor it, freeze it, whatever you like.
 4. Log in to Songsterr or YouTube once. The Chromium profile lives in
    `%APPDATA%\BrowserToVST\`, so the session is reused from then on.
 5. Use ⭐ to save a page. **Favorites** opens the searchable list; Esc closes it.
+6. Need stronger ad blocking? **uBO** opens uBlock Lite's own dashboard in place of the
+   page: raise *Filtering mode* to **Complete**, then press **<** to go back to what you
+   were playing. The panel is a normal page, so playback stops while it is open.
 
 Because the plugin never opens an audio device, this works with WASAPI Exclusive Mode,
 ASIO, WASAPI Shared or whatever else the host is driving.
@@ -329,7 +357,8 @@ only happens when `BrowserToVST.vst3` was copied out of its bundle &mdash; copy 
 **Ads still appear.**
 Make sure `Contents\x86_64-win\extensions\uBOLite\manifest.json` exists in the installed
 bundle (it is copied there by the build). Without it, Chromium is simply started without
-the extension.
+the extension. With it in place, press **uBO** and set *Filtering mode* to **Complete**
+for the strongest set of lists.
 
 ---
 

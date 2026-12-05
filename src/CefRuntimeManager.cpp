@@ -3,6 +3,7 @@
 #include "CefIncludes.h"
 
 #include <juce_core/juce_core.h>
+#include <juce_cryptography/juce_cryptography.h>
 #include <string>
 
 namespace
@@ -312,4 +313,119 @@ bool CefRuntimeManager::initialiseOnCallingThread()
     juce::Logger::writeToLog ("BrowserToVST: CEF initialised from "
                                 + runtimeDirectory.getFullPathName());
     return true;
+}
+
+//==============================================================================
+namespace
+{
+    juce::String normaliseExtensionPath (const juce::String& path)
+    {
+        return path.replaceCharacter ('/', '\\')
+                   .trimCharactersAtEnd ("\\")
+                   .toLowerCase();
+    }
+
+    /** Unpacked extensions are recorded in the Chromium profile with the path
+        they were loaded from, which gives us the ID Chromium assigned them.
+    */
+    juce::String findRecordedExtensionId (const juce::File& cacheDirectory,
+                                         const juce::File& extensionDir)
+    {
+        const auto target = normaliseExtensionPath (extensionDir.getFullPathName());
+
+        const juce::File candidates[] = {
+            cacheDirectory.getChildFile ("Default").getChildFile ("Preferences"),
+            cacheDirectory.getChildFile ("Default").getChildFile ("Secure Preferences")
+        };
+
+        for (const auto& file : candidates)
+        {
+            if (! file.existsAsFile())
+                continue;
+
+            if (auto* root = juce::JSON::parse (file.loadFileAsString()).getDynamicObject())
+            {
+                auto* extensions = root->getProperty ("extensions").getDynamicObject();
+
+                if (extensions == nullptr)
+                    continue;
+
+                auto* settings = extensions->getProperty ("settings").getDynamicObject();
+
+                if (settings == nullptr)
+                    continue;
+
+                for (const auto& property : settings->getProperties())
+                {
+                    auto* entry = property.value.getDynamicObject();
+
+                    if (entry == nullptr)
+                        continue;
+
+                    const auto recordedPath = entry->getProperty ("path").toString();
+
+                    if (recordedPath.isNotEmpty()
+                        && normaliseExtensionPath (recordedPath) == target)
+                    {
+                        const auto id = property.name.toString();
+
+                        if (id.length() == 32)
+                            return id;
+                    }
+                }
+            }
+        }
+
+        return {};
+    }
+
+    /** Chromium derives the ID of a path-loaded extension from the absolute path
+        it was loaded from: the first 16 bytes of its SHA-256, written as hex with
+        0-9a-f mapped to a-p. Used until the profile records the extension.
+    */
+    juce::String computeUnpackedExtensionId (const juce::File& directory)
+    {
+        auto path = directory.getFullPathName().replaceCharacter ('/', '\\')
+                                                .trimCharactersAtEnd ("\\");
+
+        // Chromium uppercases the drive letter before hashing.
+        if (path.length() > 1 && path[1] == ':')
+            path = path.substring (0, 1).toUpperCase() + path.substring (1);
+
+        const std::wstring nativePath (path.toWideCharPointer());
+
+        // MSVC wchar_t is UTF-16, which is the byte form Chromium hashes.
+        const juce::SHA256 hash (nativePath.data(), nativePath.size() * sizeof (wchar_t));
+        const auto hex = hash.toHexString();
+
+        juce::String id;
+
+        for (int i = 0; i < 32; ++i)
+        {
+            const auto digit = hex[i];
+            const int value = digit >= '0' && digit <= '9'
+                                  ? digit - '0'
+                                  : juce::CharacterFunctions::toLowerCase (digit) - 'a' + 10;
+
+            id << (juce::juce_wchar) ('a' + juce::jlimit (0, 15, value));
+        }
+
+        return id;
+    }
+}
+
+juce::String CefRuntimeManager::getUblockLitePageUrl (const juce::String& page) const
+{
+    if (extensionDirectory == juce::File() || page.isEmpty())
+        return {};
+
+    auto id = findRecordedExtensionId (getCacheDirectory(), extensionDirectory);
+
+    if (id.isEmpty())
+        id = computeUnpackedExtensionId (extensionDirectory);
+
+    if (id.isEmpty())
+        return {};
+
+    return "chrome-extension://" + id + "/" + page;
 }

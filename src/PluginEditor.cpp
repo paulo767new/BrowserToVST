@@ -1,5 +1,7 @@
 #include "PluginEditor.h"
 
+#include "CefRuntimeManager.h"
+
 #include <cmath>
 #include <functional>
 #include <utility>
@@ -263,6 +265,19 @@ BrowserToVSTAudioProcessorEditor::BrowserToVSTAudioProcessorEditor (BrowserToVST
         toggleFavoritesPanel();
     });
 
+    configureButton (uboButton, "Open the uBlock Lite dashboard and raise the blocking level", [this]
+    {
+        const auto url = CefRuntimeManager::getInstance().getUblockLitePageUrl ("dashboard.html");
+
+        if (url.isEmpty())
+        {
+            juce::Logger::writeToLog ("BrowserToVST: uBlock Lite is not bundled with this build.");
+            return;
+        }
+
+        navigateTo (url);
+    });
+
     starButton.onClick = [this]
     {
         processor.toggleFavorite (processor.getCurrentUrl());
@@ -343,6 +358,8 @@ void BrowserToVSTAudioProcessorEditor::resized()
     toolbar.removeFromLeft (2);
     starButton.setBounds (toolbar.removeFromLeft (26));
     toolbar.removeFromLeft (2);
+    uboButton.setBounds (toolbar.removeFromLeft (44));
+    toolbar.removeFromLeft (2);
     favoritesButton.setBounds (toolbar.removeFromRight (86));
     toolbar.removeFromRight (4);
 
@@ -417,8 +434,15 @@ void BrowserToVSTAudioProcessorEditor::syncBrowserWindow()
         const auto bounds = getBrowserPhysicalBounds();
         lastAppliedBounds = bounds;
 
+        // The uBlock Lite dashboard lives on a chrome-extension:// URL; it must
+        // never come back as the page this session restores.
+        auto initialUrl = processor.getCurrentUrl();
+
+        if (initialUrl.startsWithIgnoreCase ("chrome-extension://"))
+            initialUrl = BrowserToVSTAudioProcessor::defaultUrl;
+
         browserRequested = browserHandler->createBrowser (peer->getNativeHandle(),
-                                                          processor.getCurrentUrl(),
+                                                          initialUrl,
                                                           bounds);
         return;
     }
