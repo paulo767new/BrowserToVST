@@ -47,6 +47,32 @@ namespace
         result.FromWString (std::wstring (text.toWideCharPointer()));
         return result;
     }
+
+    /** Shown instead of Chromium's bare "blocked" page when the bundled extension
+        cannot be opened, which happens when another CEF instance in the same DAW
+        process (an older install, for example) took the extension system first.
+    */
+    juce::String extensionErrorPage()
+    {
+        const juce::String html = R"(<!doctype html><html><head><meta charset="utf-8">
+<title>uBlock Lite</title></head>
+<body style="margin:0;background:#121212;color:#eee;font:15px/1.6 Segoe UI,system-ui,sans-serif">
+<div style="max-width:660px;margin:0 auto;padding:44px 28px">
+<h1 style="font-size:21px;margin:0 0 14px">uBlock Lite could not be opened</h1>
+<p style="color:#b9b9b9">Chromium blocked the extension page
+(<code>ERR_BLOCKED_BY_CLIENT</code>): the bundled extension never finished loading in
+this host process.</p>
+<p style="color:#b9b9b9">The usual cause is a second plugin embedding Chromium in the
+same DAW process &mdash; an older <code>SongsterrBrowserVST.vst3</code> install, for
+example. Remove that plugin from the project and from the VST3 folder, then reopen
+this one.</p>
+<p style="color:#b9b9b9">Press <b>Reload</b> to try again, or see
+<code>%APPDATA%\BrowserToVST\cef_debug.log</code>.</p>
+</div></body></html>)";
+
+        return "data:text/html;base64,"
+                 + juce::Base64::toBase64 (html.toRawUTF8(), (size_t) html.getNumBytesAsUTF8());
+    }
 }
 
 CefBrowserHandler::CefBrowserHandler (CefAudioSink& sinkToUse)
@@ -279,9 +305,14 @@ void CefBrowserHandler::OnLoadError (CefRefPtr<CefBrowser>,
     if (frame == nullptr || ! frame->IsMain() || errorCode == ERR_ABORTED)
         return;
 
+    const auto failed = toJuceString (failedUrl);
+
     juce::Logger::writeToLog ("BrowserToVST: load failed (" + juce::String ((int) errorCode)
-                                + ") for " + toJuceString (failedUrl)
+                                + ") for " + failed
                                 + ": " + toJuceString (errorText));
+
+    if (failed.startsWithIgnoreCase ("chrome-extension://"))
+        loadUrl (extensionErrorPage());
 }
 
 void CefBrowserHandler::OnLoadEnd (CefRefPtr<CefBrowser> loadingBrowser,

@@ -438,7 +438,8 @@ void BrowserToVSTAudioProcessorEditor::syncBrowserWindow()
         // never come back as the page this session restores.
         auto initialUrl = processor.getCurrentUrl();
 
-        if (initialUrl.startsWithIgnoreCase ("chrome-extension://"))
+        if (initialUrl.startsWithIgnoreCase ("chrome-extension://")
+            || initialUrl.startsWithIgnoreCase ("data:"))
             initialUrl = BrowserToVSTAudioProcessor::defaultUrl;
 
         browserRequested = browserHandler->createBrowser (peer->getNativeHandle(),
