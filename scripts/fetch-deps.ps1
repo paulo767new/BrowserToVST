@@ -39,7 +39,7 @@ $cefVersion = '150.0.25+g326fdac+chromium-150.0.7871.290'
 $cefUrl     = 'https://cef-builds.spotifycdn.com/cef_binary_' +
               [uri]::EscapeDataString($cefVersion) + '_windows64_minimal.tar.bz2'
 
-$uBOVersion = '2026.1204.2038'
+$uBOVersion = '2026.1210.1510'
 $uBOUrl     = "https://github.com/uBlockOrigin/uBOL-home/releases/download/$uBOVersion/" +
               "uBOLite_$uBOVersion.chromium.zip"
 

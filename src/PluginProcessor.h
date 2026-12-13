@@ -69,6 +69,23 @@ public:
     */
     bool toggleFavorite (const juce::String& url);
 
+    //==========================================================================
+    // History (persisted with the plugin state, newest first)
+
+    /** Oldest entries are dropped once this many pages are recorded. */
+    static constexpr int maxHistoryEntries = 200;
+
+    /** Records a visited page at the top of the history. Browser internals
+        (chrome-extension://, data:, about:, devtools:) are ignored, and a page
+        already in the list moves back to the top instead of being repeated.
+    */
+    void addHistoryEntry (const juce::String& url);
+
+    juce::StringArray getHistory() const;
+
+    /** Removes every recorded page. */
+    void clearHistory();
+
 private:
     //==========================================================================
     // CefAudioSink
@@ -105,6 +122,9 @@ private:
 
     mutable juce::CriticalSection favoritesLock;
     juce::StringArray favorites;
+
+    mutable juce::CriticalSection historyLock;
+    juce::StringArray history;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BrowserToVSTAudioProcessor)
 };

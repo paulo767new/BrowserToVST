@@ -37,3 +37,19 @@ CMakeUserPresets.json
 # ---------------------------------------------------------------------------
 cef_debug.log
 .freebuff/
+
+# ---------------------------------------------------------------------------
+# Personal data / secrets — never commit these
+# ---------------------------------------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.token
+secrets/
+credentials*
+*.chromium.zip
+*.zip

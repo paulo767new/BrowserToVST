@@ -72,9 +72,11 @@ No virtual cable, no loopback driver, no second audio interface. One page, one t
 | 🔒 **Works with Exclusive Mode** | The plugin never calls into the OS audio device, so it behaves under WASAPI Exclusive, ASIO or anything else the host uses. |
 | ⏯ **Survives losing focus** | Occlusion tracking, background media suspension and intensive timer throttling are disabled, so playback keeps running when you click back into the host. |
 | ⭐ **Favorites** | A star saves the current page; the **Favorites** button opens a searchable list. Google, Songsterr and YouTube ship by default. |
+| 🕘 **History** | Every page you visit is recorded, newest first. The **History** button opens a searchable list; click an entry to go back to that page, or **Clear** to empty the list. |
+| 🛈 **Info panel** | The **i** button at the right of the toolbar shows the name, the version, the CEF/JUCE versions, the sample rates, the profile and log paths, and a **Copy debug info** button for pasting into a GitHub issue. |
 | 🛡 **uBlock Lite on every page** | The MV3 extension is bundled and handed to Chromium with `--load-extension`, so its declarative rulesets apply to every page. The **uBO** button opens its dashboard, where the filtering mode can be raised to *Complete*. |
 | 🏠 **Google home** | New editors start at `google.com`; Home returns there. |
-| 💾 **State travels with the project** | Current URL and favorites are written into the plugin state, so reopening a project restores where you left off. |
+| 💾 **State travels with the project** | Current URL, favorites and history are written into the plugin state, so reopening a project restores where you left off. |
 
 ---
 
@@ -133,7 +135,7 @@ The script downloads the pinned versions into git-ignored folders:
 
 ```
 third_party\cef\              CEF 150.0.25 Minimal, windows64   (~420 MB unpacked)
-third_party\ublock\uBOLite\   uBlock Lite 2026.1204.2038, unpacked
+third_party\ublock\uBOLite\   uBlock Lite 2026.1210.1510, unpacked
 ```
 
 It is idempotent &mdash; anything already in place is skipped. If you would rather get
@@ -210,12 +212,17 @@ xcopy /E /I /Y "build\BrowserToVST_artefacts\Release\VST3\BrowserToVST.vst3" "%C
 1. Add **BrowserToVST** as a new instrument (REAPER: `FX → add → VST3 → BrowserToVST`,
    on a new track).
 2. Open the plugin UI. You get a 30 px toolbar &mdash; Back, Forward, Reload, Home,
-   ⭐, **uBO**, URL bar, **Favorites** &mdash; and google.com loaded underneath.
+   ⭐, **uBO**, URL bar, **History**, **Favorites**, **i** &mdash; and google.com loaded underneath.
 3. Browse to a song, press play (or Space), and the audio arrives through the track:
    process it, mix it, monitor it, freeze it, whatever you like.
 4. Log in to Songsterr or YouTube once. The Chromium profile lives in
    `%APPDATA%\BrowserToVST\`, so the session is reused from then on.
-5. Use ⭐ to save a page. **Favorites** opens the searchable list; Esc closes it.
+5. Use ⭐ to save a page. **Favorites** opens the searchable list, and **History** lists
+the pages you visited, also searchable. **Clear** empties the history. Esc closes either
+one.
+6. Something broken? **i** at the right of the toolbar shows the version and the
+diagnostics, and **Copy debug info** puts the whole block on the clipboard ready for a
+GitHub issue.
 6. Need stronger ad blocking? **uBO** opens uBlock Lite's own dashboard in place of the
    page: raise *Filtering mode* to **Complete**, then press **<** to go back to what you
    were playing. The panel is a normal page, so playback stops while it is open.
@@ -308,8 +315,10 @@ UI features such as the popup panel are not available this way, which is expecte
 
 `CefDisplayHandler::OnAddressChange` records the main-frame URL. It is written as a `url`
 attribute in the plugin state XML and restored in `setStateInformation`, falling back to
-`https://google.com`. Favorites live in the same XML (`<favorites>`), so they travel with
-the project.
+`https://google.com`. Favorites (`<favorites>`) and history (`<history>`, newest first,
+up to 200 entries) live in the same XML, so they travel with the project. Pages that are
+not real visits &mdash; `chrome-extension://`, `data:` and `about:` URLs &mdash; are never
+recorded in the history.
 
 ---
 
@@ -317,8 +326,8 @@ the project.
 
 | Path | What lives there |
 | :-- | :-- |
-| `src/PluginProcessor.*` | Audio FIFO, resampling, URL/favorites state, `processBlock`. |
-| `src/PluginEditor.*` | Toolbar, star button, favorites panel, browser HWND placement, hide/show. |
+| `src/PluginProcessor.*` | Audio FIFO, resampling, URL/favorites/history state, `processBlock`. |
+| `src/PluginEditor.*` | Toolbar, star button, favorites and history panels, browser HWND placement, hide/show. |
 | `src/CefRuntimeManager.*` | DLL preload, `CefInitialize`, Chromium switches, profile paths. |
 | `src/CefBrowserHandler.*` | Client/lifecycle handlers, audio handler bridge, browser visibility. |
 | `src/CefAudioSink.h` | `CefAudioHandler` implementation feeding the processor. |
@@ -359,6 +368,26 @@ Make sure `Contents\x86_64-win\extensions\uBOLite\manifest.json` exists in the i
 bundle (it is copied there by the build). Without it, Chromium is simply started without
 the extension. With it in place, press **uBO** and set *Filtering mode* to **Complete**
 for the strongest set of lists.
+
+---
+
+## Credits
+
+BrowserToVST stands on the work of others. Credit to each one:
+
+- **JUCE** (Jules' Utility Class Extensions) by ROLI / Raw Material Software — framework
+  for the plugin, the audio processing, the GUI and the state management.
+- **Chromium Embedded Framework (CEF)** by Marshall Greenblatt and contributors —
+  embeds Chromium and provides the browser surface, the audio handler and the
+  extension support.
+- **Chromium** by Google and the Chromium authors — the browser engine itself.
+- **uBlock Lite (uBOL)** by Raymond Hill (uBlock Origin) — the bundled MV3 ad blocker.
+- **CPM.cmake** by Lars Melchior — fetches JUCE at configure time.
+- **Windows / MSVC toolchain** — the build target.
+
+Each of these keeps its own licence. See `third_party\cef\LICENSE.txt` after fetching
+the dependencies, the JUCE licence terms, and the uBlock Lite licence in
+`third_party\ublock\uBOLite\LICENSE.txt`.
 
 ---
 

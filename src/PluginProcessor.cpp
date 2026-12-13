@@ -261,8 +261,12 @@ void BrowserToVSTAudioProcessor::cefUrlChanged (const juce::String& url)
     if (url.isEmpty())
         return;
 
-    const juce::ScopedLock lock (urlLock);
-    currentUrl = url;
+    {
+        const juce::ScopedLock lock (urlLock);
+        currentUrl = url;
+    }
+
+    addHistoryEntry (url);
 }
 
 //==============================================================================
@@ -353,6 +357,53 @@ bool BrowserToVSTAudioProcessor::toggleFavorite (const juce::String& url)
 }
 
 //==============================================================================
+void BrowserToVSTAudioProcessor::addHistoryEntry (const juce::String& url)
+{
+    const auto trimmed = url.trim();
+    const auto lower = trimmed.toLowerCase();
+
+    if (trimmed.isEmpty()
+        || lower.startsWith ("chrome-extension://")
+        || lower.startsWith ("data:")
+        || lower.startsWith ("about:")
+        || lower.startsWith ("devtools:"))
+        return;
+
+    const auto key = normalizeUrlForComparison (trimmed);
+
+    if (key.isEmpty())
+        return;
+
+    const juce::ScopedLock lock (historyLock);
+
+    for (int i = 0; i < history.size(); ++i)
+    {
+        if (normalizeUrlForComparison (history[i]) == key)
+        {
+            history.remove (i);
+            break;
+        }
+    }
+
+    history.insert (0, trimmed);
+
+    while (history.size() > maxHistoryEntries)
+        history.remove (history.size() - 1);
+}
+
+juce::StringArray BrowserToVSTAudioProcessor::getHistory() const
+{
+    const juce::ScopedLock lock (historyLock);
+    return history;
+}
+
+void BrowserToVSTAudioProcessor::clearHistory()
+{
+    const juce::ScopedLock lock (historyLock);
+    history.clear();
+}
+
+//==============================================================================
 juce::AudioProcessorEditor* BrowserToVSTAudioProcessor::createEditor()
 {
     return new BrowserToVSTAudioProcessorEditor (*this);
@@ -375,6 +426,11 @@ void BrowserToVSTAudioProcessor::getStateInformation (juce::MemoryBlock& destDat
     for (const auto& favorite : getFavorites())
         favoritesXml->createNewChildElement ("url")->setAttribute ("value", favorite);
 
+    auto* historyXml = state.createNewChildElement ("history");
+
+    for (const auto& visited : getHistory())
+        historyXml->createNewChildElement ("url")->setAttribute ("value", visited);
+
     copyXmlToBinary (state, destData);
 }
 
@@ -382,6 +438,7 @@ void BrowserToVSTAudioProcessor::setStateInformation (const void* data, int size
 {
     juce::String restoredUrl (defaultUrl);
     juce::StringArray restoredFavorites = getDefaultFavorites();
+    juce::StringArray restoredHistory;
     bool hasStoredFavorites = false;
 
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
@@ -403,6 +460,17 @@ void BrowserToVSTAudioProcessor::setStateInformation (const void* data, int size
                         restoredFavorites.addIfNotAlreadyThere (value);
                 }
             }
+
+            if (auto* historyXml = xml->getChildByName ("history"))
+            {
+                for (auto* element : historyXml->getChildWithTagNameIterator ("url"))
+                {
+                    const auto value = element->getStringAttribute ("value").trim();
+
+                    if (value.isNotEmpty())
+                        restoredHistory.addIfNotAlreadyThere (value);
+                }
+            }
         }
     }
 
@@ -417,5 +485,10 @@ void BrowserToVSTAudioProcessor::setStateInformation (const void* data, int size
     {
         const juce::ScopedLock lock (favoritesLock);
         favorites = restoredFavorites;
+    }
+
+    {
+        const juce::ScopedLock lock (historyLock);
+        history = restoredHistory;
     }
 }

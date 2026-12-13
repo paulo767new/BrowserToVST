@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "CefRuntimeManager.h"
+#include "include/cef_version.h"
 
 #include <cmath>
 #include <functional>
@@ -73,11 +74,41 @@ void StarButton::paintButton (juce::Graphics& g, bool shouldDrawButtonAsHighligh
 }
 
 //==============================================================================
-FavoritesPanel::FavoritesPanel()
+InfoButton::InfoButton()
+    : juce::Button ("Info")
+{
+    setTooltip ("Version, diagnostics and a copy button for bug reports");
+}
+
+void InfoButton::paintButton (juce::Graphics& g, bool shouldDrawButtonAsHighlighted,
+                              bool shouldDrawButtonAsDown)
+{
+    const auto bounds = getLocalBounds().toFloat().reduced (4.0f);
+    const auto centre = bounds.getCentre();
+    const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+
+    g.setColour (getToggleState() ? juce::Colour (0xff9ecbff)
+                                  : juce::Colour (shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown
+                                                      ? 0xffefefef
+                                                      : 0xffbfbfbf));
+
+    g.drawEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.3f);
+
+    g.setFont (juce::Font (juce::FontOptions (juce::jmax (9.0f, radius * 1.6f), juce::Font::bold)));
+    g.drawFittedText ("i", getLocalBounds(), juce::Justification::centred, 1);
+}
+
+//==============================================================================
+UrlListPanel::UrlListPanel (const juce::String& panelTitle,
+                            const juce::String& emptyMessage,
+                            const juce::String& noMatchMessage,
+                            bool withClearButton)
+    : emptyText (emptyMessage), noMatchText (noMatchMessage), showClear (withClearButton)
 {
     setOpaque (true);
     setWantsKeyboardFocus (true);
 
+    title.setText (panelTitle, juce::dontSendNotification);
     title.setFont (juce::Font (juce::FontOptions (18.0f, juce::Font::bold)));
     title.setColour (juce::Label::textColourId, juce::Colours::white);
     title.setJustificationType (juce::Justification::centredLeft);
@@ -86,7 +117,7 @@ FavoritesPanel::FavoritesPanel()
     searchBox.setMultiLine (false);
     searchBox.setReturnKeyStartsNewLine (false);
     searchBox.setFont (juce::Font (juce::FontOptions (14.0f)));
-    searchBox.setTextToShowWhenEmpty ("Search favorites", juce::Colours::grey);
+    searchBox.setTextToShowWhenEmpty ("Search " + panelTitle.toLowerCase(), juce::Colours::grey);
     searchBox.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff1b1b1b));
     searchBox.setColour (juce::TextEditor::textColourId, juce::Colours::white);
     searchBox.setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff3a3a3a));
@@ -100,47 +131,58 @@ FavoritesPanel::FavoritesPanel()
     list.setOutlineThickness (1);
     addAndMakeVisible (list);
 
-    styleToolbarButton (closeButton, "Close the favorites list");
+    styleToolbarButton (closeButton, "Close the " + panelTitle.toLowerCase() + " list");
     closeButton.onClick = [this]
     {
         if (onClose != nullptr)
             onClose();
     };
     addAndMakeVisible (closeButton);
+
+    styleToolbarButton (clearButton, "Remove every page from the " + panelTitle.toLowerCase() + " list");
+    clearButton.onClick = [this]
+    {
+        searchBox.clear();
+
+        if (onClear != nullptr)
+            onClear();
+    };
+    clearButton.setVisible (showClear);
+    addAndMakeVisible (clearButton);
 }
 
-void FavoritesPanel::setFavourites (const juce::StringArray& urls)
+void UrlListPanel::setUrls (const juce::StringArray& urls)
 {
-    allFavourites = urls;
+    allUrls = urls;
     applyFilter();
 }
 
-void FavoritesPanel::clearSearch()
+void UrlListPanel::clearSearch()
 {
     searchBox.clear();
     applyFilter();
 }
 
-void FavoritesPanel::focusSearch()
+void UrlListPanel::focusSearch()
 {
     searchBox.grabKeyboardFocus();
 }
 
-void FavoritesPanel::applyFilter()
+void UrlListPanel::applyFilter()
 {
     const auto query = searchBox.getText().trim();
 
-    visibleFavourites.clearQuick();
+    visibleUrls.clearQuick();
 
-    for (const auto& url : allFavourites)
+    for (const auto& url : allUrls)
         if (query.isEmpty() || url.containsIgnoreCase (query))
-            visibleFavourites.add (url);
+            visibleUrls.add (url);
 
     list.updateContent();
     list.repaint();
 }
 
-void FavoritesPanel::paint (juce::Graphics& g)
+void UrlListPanel::paint (juce::Graphics& g)
 {
     g.fillAll (juce::Colour (0xff121212));
 
@@ -150,24 +192,30 @@ void FavoritesPanel::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff3a3a3a));
     g.drawHorizontalLine (51, 0.0f, (float) getWidth());
 
-    if (visibleFavourites.isEmpty())
+    if (visibleUrls.isEmpty())
     {
         g.setColour (juce::Colours::grey);
         g.setFont (juce::Font (juce::FontOptions (14.0f)));
-        g.drawFittedText (allFavourites.isEmpty() ? "No favorites yet - use the star in the toolbar"
-                                                  : "No favorites match your search",
+        g.drawFittedText (allUrls.isEmpty() ? emptyText : noMatchText,
                           getLocalBounds().reduced (16).withTrimmedTop (110),
                           juce::Justification::centredTop, 2);
     }
 }
 
-void FavoritesPanel::resized()
+void UrlListPanel::resized()
 {
     auto area = getLocalBounds().reduced (16);
     auto header = area.removeFromTop (20);
 
     closeButton.setBounds (header.removeFromRight (70).expanded (0, 5));
     header.removeFromRight (8);
+
+    if (showClear)
+    {
+        clearButton.setBounds (header.removeFromRight (68).expanded (0, 5));
+        header.removeFromRight (8);
+    }
+
     title.setBounds (header);
 
     area.removeFromTop (18);
@@ -176,7 +224,7 @@ void FavoritesPanel::resized()
     list.setBounds (area);
 }
 
-bool FavoritesPanel::keyPressed (const juce::KeyPress& key)
+bool UrlListPanel::keyPressed (const juce::KeyPress& key)
 {
     if (key.getKeyCode() == juce::KeyPress::escapeKey)
     {
@@ -189,15 +237,15 @@ bool FavoritesPanel::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-int FavoritesPanel::getNumRows()
+int UrlListPanel::getNumRows()
 {
-    return visibleFavourites.size();
+    return visibleUrls.size();
 }
 
-void FavoritesPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int height,
+void UrlListPanel::paintListBoxItem (int row, juce::Graphics& g, int width, int height,
                                        bool rowIsSelected)
 {
-    if (! juce::isPositiveAndBelow (row, visibleFavourites.size()))
+    if (! juce::isPositiveAndBelow (row, visibleUrls.size()))
         return;
 
     if (rowIsSelected)
@@ -208,17 +256,109 @@ void FavoritesPanel::paintListBoxItem (int row, juce::Graphics& g, int width, in
 
     g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions (14.0f)));
-    g.drawFittedText (visibleFavourites[row], 10, 0, width - 20, height,
+    g.drawFittedText (visibleUrls[row], 10, 0, width - 20, height,
                       juce::Justification::centredLeft, 1);
 }
 
-void FavoritesPanel::listBoxItemClicked (int row, const juce::MouseEvent&)
+void UrlListPanel::listBoxItemClicked (int row, const juce::MouseEvent&)
 {
-    if (! juce::isPositiveAndBelow (row, visibleFavourites.size()))
+    if (! juce::isPositiveAndBelow (row, visibleUrls.size()))
         return;
 
     if (onChoose != nullptr)
-        onChoose (visibleFavourites[row]);
+        onChoose (visibleUrls[row]);
+}
+
+//==============================================================================
+InfoPanel::InfoPanel()
+{
+    setOpaque (true);
+    setWantsKeyboardFocus (true);
+
+    title.setFont (juce::Font (juce::FontOptions (18.0f, juce::Font::bold)));
+    title.setColour (juce::Label::textColourId, juce::Colours::white);
+    title.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (title);
+
+    info.setMultiLine (true);
+    info.setReadOnly (true);
+    info.setScrollbarsShown (true);
+    info.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                 13.0f, juce::Font::plain)));
+    info.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff171717));
+    info.setColour (juce::TextEditor::textColourId, juce::Colours::white);
+    info.setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff333333));
+    addAndMakeVisible (info);
+
+    styleToolbarButton (copyButton, "Copy this text and paste it in a GitHub issue");
+    copyButton.onClick = [this]
+    {
+        juce::SystemClipboard::copyTextToClipboard (getCopyText != nullptr ? getCopyText()
+                                                                          : info.getText());
+        copyButton.setButtonText ("Copied to clipboard");
+        startTimer (1500);
+    };
+    addAndMakeVisible (copyButton);
+
+    styleToolbarButton (closeButton, "Close this panel");
+    closeButton.onClick = [this]
+    {
+        if (onClose != nullptr)
+            onClose();
+    };
+    addAndMakeVisible (closeButton);
+}
+
+void InfoPanel::setInfoText (const juce::String& text)
+{
+    info.setText (text, false);
+    info.setCaretPosition (0);
+    info.moveCaretToTop (false);
+}
+
+void InfoPanel::timerCallback()
+{
+    stopTimer();
+    copyButton.setButtonText ("Copy debug info");
+}
+
+void InfoPanel::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colour (0xff121212));
+
+    g.setColour (juce::Colour (0xff2a2a2a));
+    g.fillRect (getLocalBounds().removeFromTop (52));
+
+    g.setColour (juce::Colour (0xff3a3a3a));
+    g.drawHorizontalLine (51, 0.0f, (float) getWidth());
+}
+
+void InfoPanel::resized()
+{
+    auto area = getLocalBounds().reduced (16);
+    auto header = area.removeFromTop (20);
+
+    closeButton.setBounds (header.removeFromRight (70).expanded (0, 5));
+    header.removeFromRight (8);
+    copyButton.setBounds (header.removeFromRight (150).expanded (0, 5));
+    header.removeFromRight (8);
+    title.setBounds (header);
+
+    area.removeFromTop (18);
+    info.setBounds (area);
+}
+
+bool InfoPanel::keyPressed (const juce::KeyPress& key)
+{
+    if (key.getKeyCode() == juce::KeyPress::escapeKey)
+    {
+        if (onClose != nullptr)
+            onClose();
+
+        return true;
+    }
+
+    return false;
 }
 
 //==============================================================================
@@ -265,6 +405,14 @@ BrowserToVSTAudioProcessorEditor::BrowserToVSTAudioProcessorEditor (BrowserToVST
         toggleFavoritesPanel();
     });
 
+    configureButton (historyButton, "Show the pages you visited", [this]
+    {
+        toggleHistoryPanel();
+    });
+
+    infoButton.onClick = [this] { toggleInfoPanel(); };
+    addAndMakeVisible (infoButton);
+
     configureButton (uboButton, "Open the uBlock Lite dashboard and raise the blocking level", [this]
     {
         const auto url = CefRuntimeManager::getInstance().getUblockLitePageUrl ("dashboard.html");
@@ -283,8 +431,8 @@ BrowserToVSTAudioProcessorEditor::BrowserToVSTAudioProcessorEditor (BrowserToVST
         processor.toggleFavorite (processor.getCurrentUrl());
         updateStarState();
 
-        if (favoritesOpen)
-            favoritesPanel.setFavourites (processor.getFavorites());
+        if (openPanel == OverlayPanel::favorites)
+            favoritesPanel.setUrls (processor.getFavorites());
     };
     addAndMakeVisible (starButton);
 
@@ -300,17 +448,38 @@ BrowserToVSTAudioProcessorEditor::BrowserToVSTAudioProcessorEditor (BrowserToVST
     urlBar.onReturnKey = [this] { navigateTo (urlBar.getText()); };
     addAndMakeVisible (urlBar);
 
-    // The overlay is only shown while the native browser window is hidden.
+    // The overlays are only shown while the native browser window is hidden.
     addChildComponent (favoritesPanel);
+    addChildComponent (historyPanel);
+    addChildComponent (infoPanel);
     favoritesPanel.setVisible (false);
+    historyPanel.setVisible (false);
+    infoPanel.setVisible (false);
 
     favoritesPanel.onChoose = [this] (const juce::String& url)
     {
-        setFavoritesPanelVisible (false);
+        setOverlayPanel (OverlayPanel::none);
         navigateTo (url);
     };
 
-    favoritesPanel.onClose = [this] { setFavoritesPanelVisible (false); };
+    favoritesPanel.onClose = [this] { setOverlayPanel (OverlayPanel::none); };
+
+    historyPanel.onChoose = [this] (const juce::String& url)
+    {
+        setOverlayPanel (OverlayPanel::none);
+        navigateTo (url);
+    };
+
+    historyPanel.onClose = [this] { setOverlayPanel (OverlayPanel::none); };
+
+    historyPanel.onClear = [this]
+    {
+        processor.clearHistory();
+        historyPanel.setUrls (processor.getHistory());
+    };
+
+    infoPanel.onClose = [this] { setOverlayPanel (OverlayPanel::none); };
+    infoPanel.getCopyText = [this] { return buildCopyText(); };
 
     setSize (1024, 720);
     setResizable (true, true);
@@ -360,12 +529,18 @@ void BrowserToVSTAudioProcessorEditor::resized()
     toolbar.removeFromLeft (2);
     uboButton.setBounds (toolbar.removeFromLeft (44));
     toolbar.removeFromLeft (2);
+    infoButton.setBounds (toolbar.removeFromRight (26));
+    toolbar.removeFromRight (4);
     favoritesButton.setBounds (toolbar.removeFromRight (86));
+    toolbar.removeFromRight (4);
+    historyButton.setBounds (toolbar.removeFromRight (72));
     toolbar.removeFromRight (4);
 
     urlBar.setBounds (toolbar);
 
     favoritesPanel.setBounds (getLocalBounds().withTrimmedTop (toolbarHeight));
+    historyPanel.setBounds (getLocalBounds().withTrimmedTop (toolbarHeight));
+    infoPanel.setBounds (getLocalBounds().withTrimmedTop (toolbarHeight));
 
     updateBrowserBounds();
 }
@@ -404,7 +579,7 @@ juce::Rectangle<int> BrowserToVSTAudioProcessorEditor::getBrowserPhysicalBounds(
 
 void BrowserToVSTAudioProcessorEditor::updateBrowserBounds()
 {
-    if (browserHandler == nullptr || ! browserRequested || favoritesOpen)
+    if (browserHandler == nullptr || ! browserRequested || openPanel != OverlayPanel::none)
         return;
 
     const auto bounds = getBrowserPhysicalBounds();
@@ -448,9 +623,9 @@ void BrowserToVSTAudioProcessorEditor::syncBrowserWindow()
         return;
     }
 
-    // While the favorites overlay is up the native window is hidden; replacing
-    // its bounds or stealing focus back would fight the overlay.
-    if (favoritesOpen)
+    // While a list overlay is up the native window is hidden; replacing its
+    // bounds or stealing focus back would fight the overlay.
+    if (openPanel != OverlayPanel::none)
         return;
 
     const auto bounds = getBrowserPhysicalBounds();
@@ -518,36 +693,120 @@ void BrowserToVSTAudioProcessorEditor::navigateTo (const juce::String& url)
 
 void BrowserToVSTAudioProcessorEditor::toggleFavoritesPanel()
 {
-    setFavoritesPanelVisible (! favoritesOpen);
+    setOverlayPanel (openPanel == OverlayPanel::favorites ? OverlayPanel::none
+                                                          : OverlayPanel::favorites);
 }
 
-void BrowserToVSTAudioProcessorEditor::setFavoritesPanelVisible (bool shouldShow)
+void BrowserToVSTAudioProcessorEditor::toggleHistoryPanel()
 {
-    if (favoritesOpen == shouldShow)
+    setOverlayPanel (openPanel == OverlayPanel::history ? OverlayPanel::none
+                                                       : OverlayPanel::history);
+}
+
+void BrowserToVSTAudioProcessorEditor::toggleInfoPanel()
+{
+    setOverlayPanel (openPanel == OverlayPanel::info ? OverlayPanel::none
+                                                     : OverlayPanel::info);
+}
+
+juce::String BrowserToVSTAudioProcessorEditor::buildDebugInfo() const
+{
+    const auto& runtime = CefRuntimeManager::getInstance();
+    const auto hostRate = processor.getSampleRate();
+
+    juce::String text;
+    text << "BrowserToVST " << JucePlugin_VersionString << "\n";
+    text << "Build: " << __DATE__ << " " << __TIME__
+         << " (MSVC " << juce::String ((int) _MSC_VER) << ", x64)\n";
+    text << juce::SystemStats::getJUCEVersion() << "\n";
+    text << "CEF: " << CEF_VERSION << "\n";
+    text << "OS: " << juce::SystemStats::getOperatingSystemName() << "\n";
+    text << "Host sample rate: " << (hostRate > 0.0 ? juce::String (hostRate, 1) + " Hz"
+                                                    : juce::String ("not prepared")) << "\n";
+    text << "Chromium sample rate: " << juce::String (processor.getCefSampleRate(), 1) << " Hz\n";
+    text << "CEF initialised: " << (runtime.isInitialised() ? "yes" : "no") << "\n";
+    text << "Current URL: " << processor.getCurrentUrl() << "\n";
+    text << "Favorites: " << processor.getFavorites().size()
+         << "   History: " << processor.getHistory().size() << "\n";
+    text << "Profile: " << runtime.getCacheDirectory().getFullPathName() << "\n";
+    text << "Log: " << runtime.getCacheDirectory().getChildFile ("cef_debug.log").getFullPathName() << "\n";
+
+    return text;
+}
+
+juce::String BrowserToVSTAudioProcessorEditor::buildCopyText() const
+{
+    auto text = buildDebugInfo();
+
+    const auto logFile = CefRuntimeManager::getInstance()
+                             .getCacheDirectory().getChildFile ("cef_debug.log");
+
+    text << "\n----- cef_debug.log -----\n";
+
+    if (! logFile.existsAsFile())
+        return text + "(no log file at " + logFile.getFullPathName() + ")\n";
+
+    auto logText = logFile.loadFileAsString();
+
+    if (logText.isEmpty())
+        return text + "(the log file is empty)\n";
+
+    // Keep the clipboard sensible: the end of the log is what matters.
+    constexpr int maxLogCharacters = 200000;
+
+    if (logText.length() > maxLogCharacters)
+        logText = "(only the last " + juce::String (maxLogCharacters) + " characters)\n"
+                    + logText.substring (logText.length() - maxLogCharacters);
+
+    return text + logText;
+}
+
+void BrowserToVSTAudioProcessorEditor::setOverlayPanel (OverlayPanel panel)
+{
+    if (openPanel == panel)
         return;
 
-    favoritesOpen = shouldShow;
-    favoritesButton.setToggleState (shouldShow, juce::dontSendNotification);
+    openPanel = panel;
 
-    if (shouldShow)
+    favoritesButton.setToggleState (panel == OverlayPanel::favorites, juce::dontSendNotification);
+    historyButton.setToggleState (panel == OverlayPanel::history, juce::dontSendNotification);
+    infoButton.setToggleState (panel == OverlayPanel::info, juce::dontSendNotification);
+
+    const auto showingFavorites = panel == OverlayPanel::favorites;
+    const auto showingHistory = panel == OverlayPanel::history;
+    const auto showingInfo = panel == OverlayPanel::info;
+
+    favoritesPanel.setVisible (showingFavorites);
+    historyPanel.setVisible (showingHistory);
+    infoPanel.setVisible (showingInfo);
+
+    if (showingFavorites || showingHistory || showingInfo)
     {
-        favoritesPanel.setFavourites (processor.getFavorites());
-        favoritesPanel.clearSearch();
-        favoritesPanel.setBounds (getLocalBounds().withTrimmedTop (toolbarHeight));
-        favoritesPanel.setVisible (true);
-        favoritesPanel.toFront (false);
+        if (showingInfo)
+        {
+            infoPanel.setInfoText (buildDebugInfo());
+            infoPanel.setBounds (getLocalBounds().withTrimmedTop (toolbarHeight));
+            infoPanel.toFront (false);
+        }
+        else
+        {
+            auto& panelToShow = showingFavorites ? favoritesPanel : historyPanel;
+
+            panelToShow.setUrls (showingFavorites ? processor.getFavorites()
+                                                  : processor.getHistory());
+            panelToShow.clearSearch();
+            panelToShow.setBounds (getLocalBounds().withTrimmedTop (toolbarHeight));
+            panelToShow.toFront (false);
+            panelToShow.focusSearch();
+        }
 
         // A native child HWND always paints above the JUCE hierarchy, so the
         // browser has to be hidden for the overlay to be visible.
         if (browserHandler != nullptr)
             browserHandler->setBrowserVisible (false);
-
-        favoritesPanel.focusSearch();
     }
     else
     {
-        favoritesPanel.setVisible (false);
-
         if (browserHandler != nullptr)
         {
             browserHandler->setBrowserVisible (true);
@@ -562,7 +821,7 @@ void BrowserToVSTAudioProcessorEditor::setFavoritesPanelVisible (bool shouldShow
 
 bool BrowserToVSTAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
 {
-    if (favoritesOpen)
+    if (openPanel != OverlayPanel::none)
         return false;
 
     if (browserHandler == nullptr)
